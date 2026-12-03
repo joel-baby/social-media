@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend integration tests
+    name: Backend and browser integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -48,6 +48,19 @@ jobs:
           uv run --locked alembic upgrade head
           uv run --locked alembic check
       - run: uv run --locked python -m unittest discover -s tests -v
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install chromium --with-deps
+      - name: Run browser smoke test
+        working-directory: frontend
+        run: npx playwright test
 
   frontend:
     name: Frontend production build
