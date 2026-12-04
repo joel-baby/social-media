@@ -10,6 +10,10 @@ export const config: VercelConfig = {
   installCommand: 'npm ci',
   buildCommand: 'npm run build',
   outputDirectory: 'dist',
+  proxy: {
+    entrypoint: 'proxy.ts',
+    matcher: ['/api/auth/login', '/api/auth/register'],
+  },
   rewrites: [
     routes.rewrite('/api/:path*', `${origin.replace(/\/$/, '')}/:path*`, {
       requestHeaders: {

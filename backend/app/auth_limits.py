@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from hashlib import sha256
+from ipaddress import ip_address
 from math import ceil
 from random import randrange
 
@@ -12,6 +13,15 @@ from app.models import AuthRateBucket
 
 
 def client_address(request: Request) -> str:
+    if getattr(request.state, "staging_proxy_authenticated", False):
+        forwarded = request.headers.get("X-Commonplace-Client-IP", "")
+        try:
+            address = ip_address(forwarded)
+        except ValueError as exc:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "A verified client address is required."
+            ) from exc
+        return str(getattr(address, "ipv4_mapped", None) or address)
     return request.client.host if request.client else "unknown"
 
 

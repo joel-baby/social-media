@@ -19,6 +19,7 @@ async def protect_staging_api(request: Request, call_next):
         supplied = request.headers.get("X-Commonplace-Proxy", "")
         if not compare_digest(supplied.encode(), secret.encode()):
             return JSONResponse({"detail": "Staging access required."}, status_code=403)
+        request.state.staging_proxy_authenticated = True
     return await call_next(request)
 
 

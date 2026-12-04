@@ -126,6 +126,41 @@ class ApiIntegrationTests(unittest.TestCase):
             clock.now.return_value = now + timedelta(minutes=1)
             self.assertEqual(other_client.post("/auth/login", json=credentials).status_code, 200)
 
+    def test_staging_rate_limits_use_separate_authenticated_ip_buckets(self):
+        registration, _, _ = self.register()
+        first_addr = f"2001:db8::{uuid4().hex[:4]}:{uuid4().hex[:4]}"
+        second_addr = f"2001:db8::{uuid4().hex[:4]}:{uuid4().hex[:4]}"
+        proxy_headers = {
+            "X-Commonplace-Proxy": "test-proxy-secret",
+            "X-Forwarded-For": "192.0.2.50",
+        }
+        now = datetime.now(UTC).replace(minute=10, second=0, microsecond=0)
+        with (
+            patch.dict("os.environ", {"STAGING_PROXY_SECRET": "test-proxy-secret"}),
+            patch("app.auth_limits.datetime", wraps=datetime) as clock,
+            patch("app.auth_limits.randrange", return_value=1),
+        ):
+            clock.now.return_value = now
+            self.assertEqual(
+                self.client.post(
+                    "/auth/register", json=registration, headers=proxy_headers
+                ).status_code, 403
+            )
+            first = {**proxy_headers, "X-Commonplace-Client-IP": first_addr}
+            second = {**proxy_headers, "X-Commonplace-Client-IP": second_addr}
+            for _ in range(5):
+                self.assertEqual(
+                    self.client.post("/auth/register", json=registration, headers=first).status_code,
+                    409,
+                )
+            blocked = self.client.post("/auth/register", json=registration, headers=first)
+            self.assertEqual(blocked.status_code, 429)
+            self.assertEqual(blocked.headers["Retry-After"], "3000")
+            self.assertEqual(
+                self.client.post("/auth/register", json=registration, headers=second).status_code,
+                409,
+            )
+
     def test_public_feed_and_author_only_deletion(self):
         _, author_credentials, author = self.register()
         _, visitor_credentials, _ = self.register()
