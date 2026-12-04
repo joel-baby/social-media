@@ -8,7 +8,6 @@ dependencies = [
     "fastapi>=0.165.1",
     "psycopg[binary]>=3.3.9",
     "pwdlib[argon2]>=0.4.2",
-    "pyjwt>=2.15.1",
     "python-dotenv>=1.2.4",
     "sqlalchemy>=2.1.9",
     "uvicorn>=0.55.0",

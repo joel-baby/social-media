@@ -7,11 +7,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
+from app.auth_sessions import require_same_origin_header
 from app.database import get_session
 from app.models import Post, User
 
 
-router = APIRouter(prefix="/posts", tags=["posts"])
+router = APIRouter(
+    prefix="/posts", tags=["posts"], dependencies=[Depends(require_same_origin_header)]
+)
 DatabaseSession = Annotated[Session, Depends(get_session)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 PostId = Annotated[int, Path(gt=0, le=2_147_483_647)]

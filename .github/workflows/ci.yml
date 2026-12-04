@@ -19,7 +19,6 @@ jobs:
         working-directory: backend
     env:
       DATABASE_URL: postgresql+psycopg://social_media:ci_only_password@127.0.0.1:5432/social_media_test
-      JWT_SECRET: ci-only-signing-secret-for-ephemeral-tests
     services:
       postgres:
         image: postgres:18

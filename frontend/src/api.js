@@ -1,6 +1,6 @@
-export async function request(path, { token, body, method = 'GET', signal } = {}) {
+export async function request(path, { body, method = 'GET', signal } = {}) {
   const headers = { Accept: 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
+  if (method !== 'GET') headers['X-Commonplace-CSRF'] = '1'
   if (body) headers['Content-Type'] = 'application/json'
 
   let response

@@ -1,27 +1,24 @@
-import os
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from datetime import datetime
 from typing import Annotated
 
-import jwt
-from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth_limits import client_address, consume_attempt
+from app.auth_sessions import end_session, require_same_origin_header, session_user, start_session
 from app.database import get_session
 from app.models import User
 
 
-router = APIRouter(prefix="/auth", tags=["authentication"])
+router = APIRouter(
+    prefix="/auth", tags=["authentication"], dependencies=[Depends(require_same_origin_header)]
+)
 password_hash = PasswordHash.recommended()
 dummy_hash = password_hash.hash("unused constant for unknown accounts")
-bearer = HTTPBearer(auto_error=False)
-token_lifetime = timedelta(minutes=30)
 DatabaseSession = Annotated[Session, Depends(get_session)]
 
 
@@ -45,29 +42,17 @@ class UserProfile(BaseModel):
     created_at: datetime
 
 
-class AccessToken(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-
-
-def jwt_secret() -> str:
-    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-    secret = os.getenv("JWT_SECRET", "")
-    if len(secret.encode()) < 32:
-        raise RuntimeError("Set JWT_SECRET to a random secret of at least 32 bytes.")
-    return secret
-
-
 def unauthorized(detail: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail=detail,
-        headers={"WWW-Authenticate": "Bearer"},
+        headers={"Cache-Control": "no-store"},
     )
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(payload: Registration, session: DatabaseSession) -> UserProfile:
+def register(payload: Registration, request: Request, session: DatabaseSession) -> UserProfile:
+    consume_attempt(session, "register-address", client_address(request), limit=5, window_seconds=3600)
     user = User(
         username=payload.username,
         email=payload.email.lower(),
@@ -89,45 +74,34 @@ def register(payload: Registration, session: DatabaseSession) -> UserProfile:
 
 
 @router.post("/login")
-def login(payload: LoginRequest, session: DatabaseSession) -> AccessToken:
+def login(
+    payload: LoginRequest, request: Request, response: Response, session: DatabaseSession
+) -> UserProfile:
+    consume_attempt(session, "login-address", client_address(request), limit=30, window_seconds=60)
+    consume_attempt(session, "login-username", payload.username, limit=10, window_seconds=60)
     user = session.scalar(select(User).where(User.username == payload.username))
     stored_hash = user.hashed_password if user is not None else dummy_hash
     if not password_hash.verify(payload.password, stored_hash) or user is None:
         raise unauthorized("Invalid username or password.")
 
-    now = datetime.now(UTC)
-    token = jwt.encode(
-        {"sub": str(user.id), "iat": now, "exp": now + token_lifetime},
-        jwt_secret(),
-        algorithm="HS256",
-    )
-    return AccessToken(access_token=token)
+    profile = UserProfile.model_validate(user)
+    start_session(request, response, session, user.id)
+    return profile
 
 
-def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    session: DatabaseSession,
-) -> User:
-    if credentials is None:
-        raise unauthorized("Authentication required.")
-
-    try:
-        claims = jwt.decode(
-            credentials.credentials,
-            jwt_secret(),
-            algorithms=["HS256"],
-            options={"require": ["sub", "iat", "exp"]},
-        )
-        user_id = int(claims["sub"])
-    except (jwt.InvalidTokenError, ValueError) as exc:
-        raise unauthorized("Invalid or expired access token.") from exc
-
-    user = session.get(User, user_id)
+def get_current_user(request: Request, session: DatabaseSession) -> User:
+    user = session_user(request, session)
     if user is None:
-        raise unauthorized("Invalid or expired access token.")
+        raise unauthorized("Authentication required.")
     return user
 
 
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request, response: Response, session: DatabaseSession) -> None:
+    end_session(request, response, session)
+
+
 @router.get("/me")
-def me(user: Annotated[User, Depends(get_current_user)]) -> UserProfile:
+def me(response: Response, user: Annotated[User, Depends(get_current_user)]) -> UserProfile:
+    response.headers["Cache-Control"] = "no-store"
     return UserProfile.model_validate(user)

@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
 
-if (!process.env.DATABASE_URL || !process.env.JWT_SECRET) {
-  throw new Error('Set DATABASE_URL to a migrated test database and configure JWT_SECRET.')
+if (!process.env.DATABASE_URL) {
+  throw new Error('Set DATABASE_URL to a migrated test database.')
 }
 
 const apiUrl = 'http://127.0.0.1:8768'
@@ -19,6 +19,7 @@ export default defineConfig({
       command: 'uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8768',
       cwd: fileURLToPath(new URL('../backend/', import.meta.url)),
       url: `${apiUrl}/health`,
+      env: { SESSION_COOKIE_SECURE: 'false' },
     },
     {
       command: 'node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 8769 --strictPort',

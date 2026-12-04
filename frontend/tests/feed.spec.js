@@ -21,6 +21,7 @@ test('register, publish, read as a guest, and delete as the author', async ({ pa
   await expect(post.getByRole('heading', { name: `@${username}` })).toBeVisible()
 
   await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(post).toBeVisible()
@@ -29,6 +30,8 @@ test('register, publish, read as a guest, and delete as the author', async ({ pa
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible()
+  await page.reload()
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible()
   page.once('dialog', (dialog) => dialog.accept())
   await post.getByRole('button', { name: `Delete post by ${username}` }).click()

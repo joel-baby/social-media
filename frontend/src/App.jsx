@@ -3,7 +3,6 @@ import { request } from './api'
 
 const PAGE_SIZE = 20
 const POST_LIMIT = 5000
-const TOKEN_KEY = 'commonplace-token'
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -27,12 +26,11 @@ function AuthForm({ mode, onMode, onLogin }) {
       if (registering) {
         await request('/auth/register', { method: 'POST', body: { username, email, password } })
       }
-      const { access_token: token } = await request('/auth/login', {
+      const user = await request('/auth/login', {
         method: 'POST',
         body: { username, password },
       })
-      const user = await request('/auth/me', { token })
-      onLogin(token, user)
+      onLogin(user)
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -138,9 +136,9 @@ function Feed({ posts, user, onDelete, deleting }) {
 }
 
 export default function App() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY))
   const [user, setUser] = useState(null)
-  const [authPending, setAuthPending] = useState(Boolean(token))
+  const [authPending, setAuthPending] = useState(true)
+  const [signingOut, setSigningOut] = useState(false)
   const [authMode, setAuthMode] = useState('login')
   const [posts, setPosts] = useState([])
   const [feedState, setFeedState] = useState({ loading: true, error: '' })
@@ -164,40 +162,48 @@ export default function App() {
   }, [page, revision])
 
   useEffect(() => {
-    if (!authPending || !token) return
     const controller = new AbortController()
-    request('/auth/me', { token, signal: controller.signal })
+    sessionStorage.removeItem('commonplace-token')
+    request('/auth/me', { signal: controller.signal })
       .then(setUser)
       .catch((error) => {
-        if (error.name === 'AbortError') return
-        sessionStorage.removeItem(TOKEN_KEY)
-        setToken(null)
-        setMessage({ error: true, text: error.status === 401 ? 'Your session expired. Sign in again.' : error.message })
+        if (error.name !== 'AbortError' && error.status !== 401) {
+          setMessage({ error: true, text: error.message })
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setAuthPending(false)
       })
     return () => controller.abort()
-  }, [authPending, token])
+  }, [])
 
-  function signIn(nextToken, profile) {
-    sessionStorage.setItem(TOKEN_KEY, nextToken)
-    setToken(nextToken)
+  function signIn(profile) {
     setUser(profile)
     setMessage(null)
   }
 
-  function signOut() {
-    sessionStorage.removeItem(TOKEN_KEY)
-    setToken(null)
+  function clearProfile() {
     setUser(null)
     setAuthMode('login')
     setMessage(null)
   }
 
+  async function signOut() {
+    setSigningOut(true)
+    setMessage(null)
+    try {
+      await request('/auth/logout', { method: 'POST' })
+      clearProfile()
+    } catch (error) {
+      setMessage({ error: true, text: error.message })
+    } finally {
+      setSigningOut(false)
+    }
+  }
+
   function mutationError(error) {
     if (error.status === 401) {
-      signOut()
+      clearProfile()
       setMessage({ error: true, text: 'Your session expired. Sign in again.' })
       return
     }
@@ -207,7 +213,7 @@ export default function App() {
   async function publish(content) {
     setMessage(null)
     try {
-      await request('/posts', { method: 'POST', body: { content }, token })
+      await request('/posts', { method: 'POST', body: { content } })
       setPage(0)
       setRevision((value) => value + 1)
       setMessage({ text: 'Post published.' })
@@ -223,7 +229,7 @@ export default function App() {
     setDeleting(id)
     setMessage(null)
     try {
-      await request(`/posts/${id}`, { method: 'DELETE', token })
+      await request(`/posts/${id}`, { method: 'DELETE' })
       if (page > 0 && posts.length === 1) setPage(page - 1)
       setRevision((value) => value + 1)
       setMessage({ text: 'Post deleted.' })
@@ -285,7 +291,9 @@ export default function App() {
                   <Avatar username={user.username} />
                   <div><strong>@{user.username}</strong><p>{user.email}</p></div>
                 </div>
-                <button className="outline full" type="button" onClick={signOut}>Sign out</button>
+                <button className="outline full" type="button" onClick={signOut} disabled={signingOut}>
+                  {signingOut ? 'Signing out…' : 'Sign out'}
+                </button>
               </div>
             ) : <AuthForm key={authMode} mode={authMode} onMode={setAuthMode} onLogin={signIn} />}
         </aside>
