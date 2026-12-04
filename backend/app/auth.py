@@ -14,9 +14,7 @@ from app.database import get_session
 from app.models import User
 
 
-router = APIRouter(
-    prefix="/auth", tags=["authentication"], dependencies=[Depends(require_same_origin_header)]
-)
+router = APIRouter(prefix="/auth", tags=["authentication"])
 password_hash = PasswordHash.recommended()
 dummy_hash = password_hash.hash("unused constant for unknown accounts")
 DatabaseSession = Annotated[Session, Depends(get_session)]
@@ -50,7 +48,9 @@ def unauthorized(detail: str) -> HTTPException:
     )
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin_header)]
+)
 def register(payload: Registration, request: Request, session: DatabaseSession) -> UserProfile:
     consume_attempt(session, "register-address", client_address(request), limit=5, window_seconds=3600)
     user = User(
@@ -73,7 +73,7 @@ def register(payload: Registration, request: Request, session: DatabaseSession) 
     return UserProfile.model_validate(user)
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(require_same_origin_header)])
 def login(
     payload: LoginRequest, request: Request, response: Response, session: DatabaseSession
 ) -> UserProfile:
@@ -96,7 +96,9 @@ def get_current_user(request: Request, session: DatabaseSession) -> User:
     return user
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_same_origin_header)]
+)
 def logout(request: Request, response: Response, session: DatabaseSession) -> None:
     end_session(request, response, session)
 

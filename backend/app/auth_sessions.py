@@ -3,9 +3,10 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_urlsafe
+from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import HTTPException, Request, Response, status
+from fastapi import Header, HTTPException, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -15,11 +16,19 @@ from app.models import AuthSession, User
 SESSION_LIFETIME = timedelta(minutes=30)
 
 
-def require_same_origin_header(request: Request) -> None:
-    if request.method in {"GET", "HEAD", "OPTIONS"}:
-        return
+def require_same_origin_header(
+    request: Request,
+    csrf_header: Annotated[
+        str | None,
+        Header(
+            alias="X-Commonplace-CSRF",
+            description="Send the value 1 for requests that change state.",
+            openapi_examples={"same_origin": {"value": "1"}},
+        ),
+    ] = None,
+) -> None:
     if (
-        request.headers.get("X-Commonplace-CSRF") != "1"
+        csrf_header != "1"
         or request.headers.get("Sec-Fetch-Site") not in {None, "same-origin"}
     ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Request failed cross-site protection.")

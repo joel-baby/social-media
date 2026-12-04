@@ -2,7 +2,10 @@
 __pycache__/
 *.pyc
 .env
+.env.local
+.env.neon
 .postgres/
 node_modules/
 frontend/dist/
 frontend/test-results/
+.neon

@@ -12,9 +12,7 @@ from app.database import get_session
 from app.models import Post, User
 
 
-router = APIRouter(
-    prefix="/posts", tags=["posts"], dependencies=[Depends(require_same_origin_header)]
-)
+router = APIRouter(prefix="/posts", tags=["posts"])
 DatabaseSession = Annotated[Session, Depends(get_session)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 PostId = Annotated[int, Path(gt=0, le=2_147_483_647)]
@@ -45,7 +43,7 @@ class PostRead(BaseModel):
         )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin_header)])
 def create_post(payload: PostCreate, session: DatabaseSession, user: CurrentUser) -> PostRead:
     post = Post(content=payload.content, user_id=user.id)
     session.add(post)
@@ -81,7 +79,9 @@ def read_post(post_id: PostId, session: DatabaseSession) -> PostRead:
     return PostRead.from_post(post, username)
 
 
-@router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{post_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_same_origin_header)]
+)
 def delete_post(post_id: PostId, session: DatabaseSession, user: CurrentUser) -> None:
     post = session.get(Post, post_id, with_for_update=True)
     if post is None:
