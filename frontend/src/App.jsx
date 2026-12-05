@@ -257,7 +257,7 @@ export default function App() {
       <main className="layout">
         <div className="intro">
           <h1>Shared feed<span>.</span></h1>
-          <p>Read what people are sharing, or sign in to post something of your own.</p>
+          <p>Share text posts and catch up on what others are writing.</p>
         </div>
         <div className="feed">
           {user && <Composer user={user} onPublish={publish} />}
@@ -298,6 +298,9 @@ export default function App() {
             ) : <AuthForm key={authMode} mode={authMode} onMode={setAuthMode} onLogin={signIn} />}
         </aside>
       </main>
+      <footer className="site-footer">
+        <a href="https://github.com/joel-baby/social-media">View source on GitHub</a>
+      </footer>
     </>
   )
 }
