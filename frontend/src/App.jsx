@@ -298,9 +298,6 @@ export default function App() {
             ) : <AuthForm key={authMode} mode={authMode} onMode={setAuthMode} onLogin={signIn} />}
         </aside>
       </main>
-      <footer className="site-footer">
-        <a href="https://github.com/joel-baby/social-media">View source on GitHub</a>
-      </footer>
     </>
   )
 }
